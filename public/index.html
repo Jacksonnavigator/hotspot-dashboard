@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#07111b"><meta name="robots" content="noindex"><title>Hotspot dashboard</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="app.css"></head>
+<body>
+<form id="login" hidden><h1>Hotspot dashboard</h1><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required><button class="main">Sign in</button><p class="err" role="alert"></p></form>
+<div id="app" hidden>
+<header><div><strong id="wifi"></strong><span id="link" role="status"></span></div><button id="out" class="ghost">Sign out</button></header>
+<nav aria-label="Sections"><button data-t="home">Now</button><button data-t="vouchers">Vouchers</button><button data-t="batches">Batches</button><button data-t="money">Money</button><button data-t="setup">Setup</button></nav>
+<main id="view" tabindex="-1"></main></div>
+<div id="toast" role="status" aria-live="polite"></div><div id="tip" hidden></div>
+<dialog id="ask"><p></p><div class="row"><button value="no" class="ghost">Cancel</button><button value="yes" class="main"></button></div></dialog>
+<script src="app.js"></script></body></html>
