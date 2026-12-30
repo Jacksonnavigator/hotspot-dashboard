@@ -5,6 +5,7 @@ for (const [k, v] of Object.entries({ DATABASE_URL, ADMIN_PASSWORD, SESSION_SECR
 if (ADMIN_PASSWORD.length < 8) { console.error('ADMIN_PASSWORD must have at least 8 characters'); process.exit(1); }
 const pool = new Pool({ connectionString: DATABASE_URL, max: 4, idleTimeoutMillis: 10000, connectionTimeoutMillis: 20000 });
 pool.on('error', e => console.error('database connection dropped:', e.message));
+const qr = require('./lib/qr');
 const store = new Store(pool), app = express(), prod = !!process.env.RENDER;
 app.set('trust proxy', 1); app.disable('x-powered-by');
 const same = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(String(a)).digest(), crypto.createHash('sha256').update(String(b)).digest());
@@ -41,8 +42,24 @@ app.post('/api/batches', auth, wrap(async (req, res) => {
   const qty = Number(req.body?.qty), note = String(req.body?.note || '').trim().slice(0, 60);
   if (!Number.isInteger(qty) || qty < 1 || qty > 200) throw new Error('Choose between 1 and 200 vouchers');
   if ([...store.vouchers.values()].filter(v => v.status === 'new').length + qty > 1500) throw new Error('Too many unused vouchers. Sell or remove some first.');
-  res.json({ id: await store.createBatch(String(req.body.profile), qty, note) });
+  res.json({ id: await store.createBatch(String(req.body.profile), qty, note, Number(req.body.agent) || null) });
 }));
+app.put('/api/batches/:id', auth, wrap(async (req, res) => { await store.moveBatch(+req.params.id, Number(req.body?.agent) || null); res.json({ ok: true }); }));
+const agent = b => {
+  const name = String(b?.name || '').trim(), phone = String(b?.phone || '').trim(), commission = Number(b?.commission || 0);
+  if (!name || name.length > 40) throw new Error("Enter the agent's name (40 letters at most)"); if (!/^[+\d\s-]{0,20}$/.test(phone)) throw new Error('Check the phone number');
+  if (!Number.isInteger(commission) || commission < 0 || commission > 90) throw new Error('Commission is a whole number from 0 to 90'); return { name, phone, commission };
+};
+app.post('/api/agents', auth, wrap(async (req, res) => res.json({ id: await store.saveAgent(null, agent(req.body)) })));
+app.put('/api/agents/:id', auth, wrap(async (req, res) => { await store.saveAgent(+req.params.id, agent(req.body)); res.json({ ok: true }); }));
+app.delete('/api/agents/:id', auth, wrap(async (req, res) => { await store.removeAgent(+req.params.id); res.json({ ok: true }); }));
+app.post('/api/agents/:id/payments', auth, wrap(async (req, res) => { const n = Number(req.body?.amount); if (!Number.isInteger(n) || n < 1 || n > 1e8) throw new Error('Enter the amount received'); await store.pay(+req.params.id, n); res.json({ ok: true }); }));
+app.delete('/api/payments/:id', auth, wrap(async (req, res) => { await store.unpay(+req.params.id); res.json({ ok: true }); }));
+app.get('/api/push', auth, wrap(async (q, res) => res.json({ key: await store.pushKey() })));
+app.post('/api/push', auth, wrap(async (req, res) => { await store.subscribe(req.body); res.json({ ok: true }); }));
+app.post('/api/push/off', auth, wrap(async (req, res) => { await store.unsubscribe([String(req.body?.endpoint)]); res.json({ ok: true }); }));
+app.post('/api/push/test', auth, wrap(async (q, res) => { const r = await store.notify('Test alert', 'Alerts work. You will get one like this if the hotspot goes offline.'); if (!r.sent) throw new Error('The test did not go out. Turn alerts off and on again on your phone.'); res.json({ sent: r.sent }); }));
+app.get('/api/qr.svg', auth, (q, res) => res.type('image/svg+xml').send(qr.svg(qr.link('12345678'))));
 app.post('/api/vouchers/:code/:act', auth, wrap(async (req, res) => { await store.action(req.params.code, req.params.act); res.json({ ok: true }); }));
 app.put('/api/packages/:p', auth, wrap(async (req, res) => { const n = Number(req.body?.price); if (!Number.isInteger(n) || n < 0 || n > 1e7) throw new Error('Enter a valid price'); await store.setPackage(req.params.p, n); res.json({ ok: true }); }));
 app.put('/api/settings', auth, wrap(async (req, res) => {
@@ -58,7 +75,7 @@ const time = t => t ? new Date((t + 10800) * 1000).toISOString().slice(0, 16).re
 const csv = (res, name, head, rows) => res.type('text/csv').attachment(name).send('\ufeff' + [head, ...rows].map(r => r.map(c => { c = String(c ?? ''); if (/^[=+\-@]/.test(c)) c = "'" + c; return `"${c.replace(/"/g, '""')}"`; }).join(',')).join('\r\n'));
 app.get('/api/batches/:id/vouchers.csv', auth, (req, res) => { const vs = pick(req.params.id); if (!vs) return res.sendStatus(404);
   csv(res, `vouchers-batch-${req.params.id}.csv`, ['Code', 'Package', 'Price (TZS)', 'Status', 'Sold', 'Started', 'Ends'], vs.map(v => [v.code, v.profile, v.price, v.status === 'new' && v.sold_at ? 'sold' : v.status, time(v.sold_at), time(v.started_at), time(v.expires_at)])); });
-app.get('/api/sales.csv', auth, (q, res) => csv(res, `sales-${day(now())}.csv`, ['Date', 'Code', 'Package', 'Amount (TZS)', 'Batch', 'Batch note'], store.sales().sort((a, b) => b.sold_at - a.sold_at).map(v => [time(v.sold_at), v.code, v.profile, v.price, v.batch_id || 'old', store.batches.get(v.batch_id)?.note])));
+app.get('/api/sales.csv', auth, (q, res) => csv(res, `sales-${day(now())}.csv`, ['Date', 'Code', 'Package', 'Amount (TZS)', 'Batch', 'Batch note', 'Agent', 'Agent commission (TZS)'], store.sales().sort((a, b) => b.sold_at - a.sold_at).map(v => [time(v.sold_at), v.code, v.profile, v.price, v.batch_id || 'old', store.batches.get(v.batch_id)?.note, store.agents.get(store.batches.get(v.batch_id)?.agent_id)?.name, Math.round(v.price * (store.batches.get(v.batch_id)?.commission || 0) / 100)])));
 app.get('/api/connect', auth, (req, res) => { const u = `https://${req.get('host')}/router.rsc`;
   res.json({ command: `/tool fetch url="${u}" http-header-field="Authorization: Bearer ${ROUTER_TOKEN}" check-certificate=yes-without-crl dst-path=router.rsc; /import router.rsc; /file remove router.rsc` }); });
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
@@ -66,5 +83,7 @@ app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
 (async () => {
   await store.init();
   const srv = app.listen(PORT, () => console.log('Hotspot dashboard running on port ' + PORT));
+  if (process.env.RENDER_EXTERNAL_URL) store.contact = process.env.RENDER_EXTERNAL_URL;
+  setInterval(() => store.watch().catch(e => console.error('watch:', e.message)), +process.env.WATCH_MS || 30000).unref();
   process.on('SIGTERM', async () => { srv.close(); await store.flush().catch(() => {}); process.exit(0); });
 })().catch(e => { console.error('Could not start:', e.message); process.exit(1); });
