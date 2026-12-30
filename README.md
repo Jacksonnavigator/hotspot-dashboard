@@ -39,5 +39,14 @@ Add days sends the router the final end time, so a repeated message changes noth
 ## Agents
 A batch given to an agent keeps the commission it had that day. Owed = sales - commission - payments.
 
+## Logins for other people
+Setup > Logins for other people. The admin signs in with the username `admin` and `ADMIN_PASSWORD`.
+- **Seller**: linked to an agent. Sells the codes given to that agent, one at a time, adds days at the normal price, and helps their own customers. Sees only their own sales and debt. They stop at the agent's limit.
+- **View only**: status, number online, totals and a monthly report to print. No codes and no phones. The admin can hide money.
+
+The admin sends a link that works once, for 3 days, and the person chooses a password. Switching a login off signs them out at once.
+A batch that was printed or downloaded is not offered on the seller's phone, so a code can't be sold twice.
+Logins are not in the backup file. After a restore on an empty database, make them again.
+
 ## Test
 `TEST_DB=postgres://... npm test` (this erases that database, so never use the real one)
