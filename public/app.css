@@ -54,3 +54,6 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-weight:600
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 #ag-k .kpi{min-height:0;padding-bottom:18px}
 @media(max-width:480px){.tk .b strong{font-size:33px}}
+.url{overflow-wrap:anywhere;font-weight:600}.v .vs{line-height:1.35}
+.facts.two div:last-child:nth-child(odd){grid-column:1/-1}
+.v .acts{flex-wrap:wrap}.acts button{flex:1 1 30%}.acts .add{background:#1c5b9c;color:#fff}.acts .add:hover{background:#2470bd}.feed .renewed{background:#0d4a3f;color:#63e8b4}.ends{background:var(--in);border-radius:10px;padding:12px 14px;margin-top:16px;font-weight:650}.ff select{background:var(--in)}

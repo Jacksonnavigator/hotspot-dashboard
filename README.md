@@ -14,7 +14,7 @@ Live view, voucher batches and income tracking for a MikroTik hotspot (RouterOS 
 Open the dashboard, go to Setup, press "Show connection command" and paste it into the WinBox terminal.
 To disconnect: `/system scheduler remove hotspot-web; /system script remove hotspot-web`
 
-The router reports every 30 seconds and only connects outwards. It obeys four words from the app: add, del, kick, unlock.
+The router reports every 30 seconds and only connects outwards. It obeys five words from the app: add, del, kick, unlock, ext (set the end time).
 If the app or the internet is down, the hotspot keeps selling, expiring and reminding by itself.
 
 ## Phone alerts
@@ -23,6 +23,18 @@ Setup > Phone alerts, on each phone that should get them. One message after 5 mi
 ## QR codes on vouchers
 The code opens `http://10.5.50.1/login` with the voucher filled in. The router must accept this kind of sign-in:
 `/ip hotspot profile set hsprof-days login-by=cookie,http-chap,http-pap`
+
+## Public page
+`/wifi` (Swahili) and `/wifi?lang=en`. No sign-in. Shows packages, prices and the support phone.
+
+## Backups
+The router fetches a copy every 6 hours (`hotspot-backup-0.json` to `-9.json` under Files). Restore from Setup.
+
+## Wrong codes
+10 wrong codes in 10 minutes stops that phone for 10 minutes (script `hotspot-guard`).
+
+## Renewals
+Add days sends the router the final end time, so a repeated message changes nothing. Each renewal is its own sale and can be undone. Needs router script version 3 (paste the connection command again).
 
 ## Agents
 A batch given to an agent keeps the commission it had that day. Owed = sales - commission - payments.
